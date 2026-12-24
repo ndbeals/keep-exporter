@@ -1,6 +1,8 @@
 import datetime
+import os
 import pathlib
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -9,7 +11,9 @@ from click.testing import CliRunner
 from gkeepapi.node import Note
 from keep_exporter import cli
 
-UPDATED = datetime.datetime(2021, 9, 27, 15, 59, 16, 123000)
+UPDATED = datetime.datetime(
+    2021, 9, 27, 15, 59, 16, 123000, tzinfo=datetime.timezone.utc
+)
 
 
 class Iso8601Test(unittest.TestCase):
@@ -42,7 +46,9 @@ class Iso8601Test(unittest.TestCase):
 
     def test_header_defaults_to_epoch(self):
         _, _, timestamps = self.export()
-        self.assertEqual(timestamps["updated"], UPDATED.timestamp())
+        self.assertEqual(
+            timestamps["updated"], UPDATED.replace(tzinfo=None).timestamp()
+        )
 
     def test_unchanged_note_is_skipped_whichever_format_it_has(self):
         for first, second in (
@@ -57,6 +63,36 @@ class Iso8601Test(unittest.TestCase):
                 self.assertIn("1 unchanged, 0 updated, 0 new", log)
                 self.assertEqual(path.read_bytes(), before)
                 path.unlink()
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "can't change the timezone")
+    def test_exports_match_older_versions_in_other_timezones(self):
+        self.addCleanup(time.tzset)
+        environ = mock.patch.dict(os.environ, TZ="America/New_York")
+        environ.start()
+        self.addCleanup(environ.stop)
+        time.tzset()
+        # epochs as written by 2.0.1, which reads the UTC time as local time
+        for utc, epoch in (
+            ("2021-01-15T23:30:00", 1610771400.0),
+            ("2021-07-15T23:30:00", 1626406200.0),
+            ("2021-03-14T02:30:00", 1615707000.0),  # skipped by DST
+            ("2021-11-07T01:30:00", 1636263000.0),  # repeated by DST
+        ):
+            for flags, expected in (([], epoch), (["--iso8601"], utc)):
+                with self.subTest(utc=utc, flags=flags):
+                    value = datetime.datetime.fromisoformat(utc + "+00:00")
+                    self.note.timestamps.created = value
+                    self.note.timestamps.updated = value
+                    _, path, timestamps = self.export(*flags)
+                    self.assertEqual(timestamps["created"], expected)
+                    self.assertEqual(timestamps["updated"], expected)
+                    log, _, _ = self.export(*flags)
+                    self.assertIn("1 unchanged, 0 updated, 0 new", log)
+                    path.unlink()
+
+    def test_filename_date_has_no_timezone(self):
+        _, path, _ = self.export("--date-format=%Y-%m-%d%z")
+        self.assertEqual(path.name, "2021-09-27 - untitled.md")
 
     def test_unquoted_timestamps_are_read(self):
         _, path, _ = self.export("--iso8601")

@@ -16,6 +16,8 @@ from keep_exporter.export import (
     delete_local_only_files,
     download_media,
     index_existing_files,
+    naive_utc,
+    parse_timestamp,
     try_rename_note,
     write_note,
 )
@@ -46,7 +48,7 @@ def login(
     if token:
         try:
             click.echo("Logging in with token")
-            keep.resume(user_email, token)
+            keep.authenticate(user_email, token)
 
             return keep
         except gkeepapi.exception.LoginException as ex:
@@ -287,12 +289,14 @@ def main(
 
         # decide to skip after the rename (due to date format change) has a chance
         if local_note:
-            updated = note.timestamps.updated
+            updated = naive_utc(note.timestamps.updated)
             # shortcut: `--iso8601` headers hold whole seconds, so a second edit within the
             # same second as an exported one is missed. Store fractions if that ever matters.
             if local_note.timestamp_updated in (
                 updated,
                 updated.replace(microsecond=0),
+                # a time that DST skips locally reads back shifted from an epoch header
+                parse_timestamp(updated.timestamp()),
             ):
                 skipped_notes += 1
                 continue
