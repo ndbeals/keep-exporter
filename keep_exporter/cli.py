@@ -20,7 +20,7 @@ from keep_exporter.export import (
     write_note,
 )
 
-__version__ = "2.0.1"
+__version__ = "2.1.0"
 __author__ = "Nathan Beals, Matthew Bafford"
 
 APP_NAME = "Keep Exporter"
