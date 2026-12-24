@@ -18,6 +18,8 @@ from pathvalidate import sanitize_filename
 
 mimetypes.add_type("audio/3gpp", ".3gp")
 
+ISO8601_FORMAT = "%Y-%m-%dT%H:%M:%S"
+
 
 def all_note_media(
     note: gkeepapi._node.Note,
@@ -109,16 +111,33 @@ def download_media(
     return (ret, downloaded_media)
 
 
-def build_frontmatter(note: gkeepapi._node.Note, markdown: str) -> frontmatter.Post:
+def parse_timestamp(value: Union[float, str, datetime.datetime]) -> datetime.datetime:
+    """Reads a timestamp back from the frontmatter header, written with or without `--iso8601`"""
+    if isinstance(value, str):
+        return datetime.datetime.strptime(value, ISO8601_FORMAT)
+    # YAML turns an ISO8601 timestamp into a datetime if another program removed its quotes
+    if isinstance(value, datetime.datetime):
+        return value
+    return datetime.datetime.fromtimestamp(value)
+
+
+def build_frontmatter(
+    note: gkeepapi._node.Note, markdown: str, iso8601: bool = False
+) -> frontmatter.Post:
     """Builds the frontmatter header put at the top of notes
 
     Args:
         note (gkeepapi._node.Note): Note to build header from
         markdown (str): markdown body
+        iso8601 (bool): write timestamps as ISO8601 instead of seconds since the epoch
 
     Returns:
         frontmatter.Post: Completed header + body
     """
+
+    def format_timestamp(value: datetime.datetime) -> Union[float, str]:
+        return value.strftime(ISO8601_FORMAT) if iso8601 else value.timestamp()
+
     metadata = {
         "title": note.title,
         "url": note.url,
@@ -129,9 +148,9 @@ def build_frontmatter(note: gkeepapi._node.Note, markdown: str) -> frontmatter.P
         "tags": [label.name for label in note.labels.all()],
         "color": note.color.name,
         "timestamps": {
-            "created": note.timestamps.created.timestamp(),
-            "edited": note.timestamps.edited.timestamp(),
-            "updated": note.timestamps.updated.timestamp(),
+            "created": format_timestamp(note.timestamps.created),
+            "edited": format_timestamp(note.timestamps.edited),
+            "updated": format_timestamp(note.timestamps.updated),
         },
         "google_keep_id": note.id,
         "type": note.type.name,
@@ -142,9 +161,9 @@ def build_frontmatter(note: gkeepapi._node.Note, markdown: str) -> frontmatter.P
     # gkeepapi appears to be treating "0" as a timestamp rather than null.
     # Sometimes the data structure does not have the key at all instead of 0.
     if note.timestamps.trashed and note.timestamps.trashed.year > 1970:
-        metadata["timestamps"]["trashed"] = note.timestamps.trashed.timestamp()
+        metadata["timestamps"]["trashed"] = format_timestamp(note.timestamps.trashed)
     if note.timestamps.deleted and note.timestamps.deleted.year > 1970:
-        metadata["timestamps"]["deleted"] = note.timestamps.deleted.timestamp()
+        metadata["timestamps"]["deleted"] = format_timestamp(note.timestamps.deleted)
 
     return frontmatter.Post(markdown, handler=None, **metadata)
 
@@ -193,11 +212,11 @@ def build_markdown(note: gkeepapi._node.Note, images: List[pathlib.Path]) -> str
     return doc.file_data_text
 
 
-def write_note(target_path, header, note, markdown):
+def write_note(target_path, header, note, markdown, iso8601=False):
     """Writes built notes to disk, optionally builds a header/frontmatter too."""
     with target_path.open("wb+") as file_handle:
         if header:
-            front_matter = build_frontmatter(note, markdown)
+            front_matter = build_frontmatter(note, markdown, iso8601)
             frontmatter.dump(
                 front_matter, file_handle, sort_keys=False
             )  # don't sort frontmatter keys
@@ -272,7 +291,7 @@ def index_existing_files(directory: pathlib.Path) -> Dict[str, LocalNote]:
                         keep_notes += 1
                         index.setdefault(google_keep_id, LocalNote(google_keep_id))
 
-                        updated: datetime.datetime = datetime.datetime.fromtimestamp(
+                        updated: datetime.datetime = parse_timestamp(
                             note_frontmatter.metadata.get("timestamps", {}).get(
                                 "updated"
                             )
