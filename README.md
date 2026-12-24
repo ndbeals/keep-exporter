@@ -47,7 +47,17 @@ Commands:
 ```
 
 ### Notes
-If you are using 2 Factor Authentication (2FA) for your google account, you will need to generate an app password for keep. You can do so on your [Google account management page.](https://myaccount.google.com/apppasswords)
+Google now rejects most password logins, including app passwords, with a `BadAuthentication` error or a link to sign in. If that happens, log in with a master token instead:
+
+ 1. Follow steps 1 to 4 of gpsoauth's [alternative flow](https://github.com/simon-weber/gpsoauth#alternative-flow) to get the `oauth_token` cookie from your browser. It only works once and expires quickly.
+ 2. Exchange it for a master token, which starts with `aas_et/`. This needs [docker](https://www.docker.com/):
+    ```
+    docker run --rm -it --entrypoint /bin/sh python:3 -c 'pip install gpsoauth; python3 -c '\''print(__import__("gpsoauth").exchange_token(input("Email: "), input("OAuth Token: "), input("Android ID: ")))'\'
+    ```
+    The Android ID can be any 16 hexadecimal digits, for example `0123456789abcdef`. The master token is the `Token` value in the output.
+ 3. Put it in your config file (`keep_export --help` shows its path) as `token = "aas_et/..."`, or set it as `GKEEP_TOKEN`.
+
+The master token gives full access to your Google account and doesn't expire, so protect it like your password.
 
 
 ## Installation
