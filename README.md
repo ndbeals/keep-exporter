@@ -82,11 +82,3 @@ pip install keep_exporter*.whl
  3. With [poetry](https://python-poetry.org/) installed, run `poetry install` in the project root directory
  4. `poetry build` will build the installable wheel
  5. `cd dist` then run `pip3 install <keep-exporter-file.whl>`
-
-
-## Troubleshooting
-Some users have had issues with the requests library detailed in [this issue](https://github.com/ndbeals/keep-exporter/issues/1) when using `pipx`. The solution is to change the requests library version.
-```
-pipx install keep-exporter 
-pipx inject keep-exporter requests===2.23.0
-```
