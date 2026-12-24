@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Library functions that do the heavy lifting of this package."""
+
 # pylint: disable=protected-access
 import datetime
 import mimetypes
@@ -256,7 +257,9 @@ def index_existing_files(directory: pathlib.Path) -> Dict[str, LocalNote]:
                 with file.open("rt") as file_handle:
                     note_frontmatter = frontmatter.load(file_handle)
 
-                    google_keep_id: str = note_frontmatter.metadata.get("google_keep_id")
+                    google_keep_id: str = note_frontmatter.metadata.get(
+                        "google_keep_id"
+                    )
                     if google_keep_id:
                         if google_keep_id in index and index[google_keep_id].path:
                             click.echo(
@@ -270,7 +273,9 @@ def index_existing_files(directory: pathlib.Path) -> Dict[str, LocalNote]:
                         index.setdefault(google_keep_id, LocalNote(google_keep_id))
 
                         updated: datetime.datetime = datetime.datetime.fromtimestamp(
-                            note_frontmatter.metadata.get("timestamps", {}).get("updated")
+                            note_frontmatter.metadata.get("timestamps", {}).get(
+                                "updated"
+                            )
                         )
 
                         index[google_keep_id].timestamp_updated = updated
@@ -426,7 +431,7 @@ def delete_local_only_files(
         )
         return (deleted_notes, 0)
 
-    for (note_id, media_id) in local_only_media_ids:
+    for note_id, media_id in local_only_media_ids:
         media = local_index[note_id].local_media[media_id]
 
         click.echo(
