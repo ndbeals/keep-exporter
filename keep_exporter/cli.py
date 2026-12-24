@@ -9,6 +9,7 @@ import click_config_file
 import gkeepapi
 from configobj import ConfigObj
 from keep_exporter.export import (
+    ISO8601_FORMAT,
     LocalNote,
     build_markdown,
     build_note_unique_path,
@@ -211,7 +212,7 @@ def date_format_handler(
 )
 @click.option(
     "--iso8601",
-    metavar="%Y-%m-%dT%H:%M:%S",  # use `metavar` for the format instead of default or flag_value, hack
+    metavar=ISO8601_FORMAT,  # use `metavar` for the format instead of default or flag_value, hack
     default=False,
     is_flag=True,
     help="Format dates in ISO8601 format.",
@@ -234,7 +235,7 @@ def main(
     rename_local: bool,
     date_format: str,
     skip_existing_media: bool,
-    # iso8601: Any,
+    iso8601: bool,
     # config: str,  # required to be here, despite being as-of-yet unused.
     **_kwargs,
 ):
@@ -286,7 +287,13 @@ def main(
 
         # decide to skip after the rename (due to date format change) has a chance
         if local_note:
-            if local_note.timestamp_updated == note.timestamps.updated:
+            updated = note.timestamps.updated
+            # shortcut: `--iso8601` headers hold whole seconds, so a second edit within the
+            # same second as an exported one is missed. Store fractions if that ever matters.
+            if local_note.timestamp_updated in (
+                updated,
+                updated.replace(microsecond=0),
+            ):
                 skipped_notes += 1
                 continue
             else:
@@ -298,7 +305,7 @@ def main(
 
         downloaded_media += downloaded
 
-        write_note(target_path, header, note, markdown)
+        write_note(target_path, header, note, markdown, iso8601)
 
     click.echo("Finished syncing.")
     click.echo(
