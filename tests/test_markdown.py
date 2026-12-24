@@ -19,6 +19,16 @@ class MarkdownTest(unittest.TestCase):
         note.text = " ".join([TEXT] * 5)
         self.assertIn(note.text, build_markdown(note, []).splitlines())
 
+    def test_note_migrated_from_assistant(self):
+        url = "https://support.google.com/keep/?p=migrated_from_assistant"
+        raw = Note(id_="note-1").save()
+        # the link has no title or description
+        link = {"kind": "notes#webLink", "url": url, "provenanceUrl": url}
+        raw["annotationsGroup"]["annotations"] = [{"id": "link-1", "webLink": link}]
+        note = Note()
+        note.load(raw)
+        self.assertIn(f"({url})", build_markdown(note, []))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from gkeepapi.node import Note
-from keep_exporter.export import index_existing_files, write_note
+from keep_exporter.export import index_existing_files, naive_utc, write_note
 
 
 class ReexportTest(unittest.TestCase):
@@ -42,7 +42,8 @@ class ReexportTest(unittest.TestCase):
         index = index_existing_files(self.directory)
         self.assertEqual(list(index), ["note-1"])
         self.assertEqual(
-            index["note-1"].timestamp_updated, self.note.timestamps.updated
+            index["note-1"].timestamp_updated,
+            naive_utc(self.note.timestamps.updated),
         )
 
 

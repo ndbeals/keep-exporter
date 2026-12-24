@@ -111,6 +111,11 @@ def download_media(
     return (ret, downloaded_media)
 
 
+def naive_utc(value: datetime.datetime) -> datetime.datetime:
+    """Drops the timezone that gkeepapi 0.15+ adds, so exports stay identical to those of older versions"""
+    return value.replace(tzinfo=None)
+
+
 def parse_timestamp(value: Union[float, str, datetime.datetime]) -> datetime.datetime:
     """Reads a timestamp back from the frontmatter header, written with or without `--iso8601`"""
     if isinstance(value, str):
@@ -136,6 +141,7 @@ def build_frontmatter(
     """
 
     def format_timestamp(value: datetime.datetime) -> Union[float, str]:
+        value = naive_utc(value)
         return value.strftime(ISO8601_FORMAT) if iso8601 else value.timestamp()
 
     metadata = {
@@ -359,7 +365,7 @@ def build_note_unique_path(
     if len(title) < 1:
         title = "untitled"
 
-    date_str = note.timestamps.created.strftime(date_format)
+    date_str = naive_utc(note.timestamps.created).strftime(date_format)
     filename = f'{sanitize_filename(f"{date_str} - " + title,max_len=135)}.md'
     target_path = notepath / filename
 

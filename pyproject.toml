@@ -24,8 +24,8 @@ include = [
 keep_export = "keep_exporter.cli:main"
 
 [tool.poetry.dependencies]
-python = "^3.9"
-gkeepapi = "^0.14.2"
+python = "^3.10"
+gkeepapi = "^0.17.1"
 gpsoauth = ">=2.0.0"
 python-frontmatter = "^0.5.0"
 PyYAML = "^6.0"
