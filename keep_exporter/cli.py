@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """keep_exporter command line interface module. Provides the actual user interactions to `export.py`."""
+
 import pathlib
 from typing import Any, Optional, Union
 
