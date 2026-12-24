@@ -254,7 +254,7 @@ def index_existing_files(directory: pathlib.Path) -> Dict[str, LocalNote]:
         # markdown file
         if file.name.endswith(".md"):
             try:
-                with file.open("rt") as file_handle:
+                with file.open("rt", encoding="utf-8") as file_handle:
                     note_frontmatter = frontmatter.load(file_handle)
 
                     google_keep_id: str = note_frontmatter.metadata.get(
@@ -283,7 +283,7 @@ def index_existing_files(directory: pathlib.Path) -> Dict[str, LocalNote]:
                     else:
                         unknown_notes += 1
 
-            except IOError as ex:
+            except (IOError, UnicodeDecodeError) as ex:
                 errors = 0
                 click.echo(
                     f"Unable to open Markdown file {file}. Skipping: {str(ex)}",
