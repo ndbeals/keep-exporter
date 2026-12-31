@@ -11,11 +11,13 @@ from configobj import ConfigObj
 from keep_exporter.export import (
     ISO8601_FORMAT,
     LocalNote,
+    all_note_media,
     build_markdown,
     build_note_unique_path,
     delete_local_only_files,
     download_media,
     index_existing_files,
+    media_file_path,
     naive_utc,
     parse_timestamp,
     try_rename_note,
@@ -267,7 +269,7 @@ def main(
     keep_notes = dict([(note.id, note) for note in keep.all()])
 
     skipped_notes, updated_notes, new_notes = 0, 0, 0
-    downloaded_media = 0
+    downloaded_media, failed_media = 0, 0
     deleted_notes, deleted_media = delete_local_only_files(
         local_index, keep_notes, delete_local
     )
@@ -299,15 +301,28 @@ def main(
                 parse_timestamp(updated.timestamp()),
             ):
                 skipped_notes += 1
+                # media that failed to download before is still missing
+                if not all(
+                    media_file_path(mediapath, note, media).exists()
+                    for media in all_note_media(note)
+                ):
+                    _, downloaded, failed = download_media(
+                        keep, note, mediapath, skip_existing_media
+                    )
+                    downloaded_media += downloaded
+                    failed_media += failed
                 continue
             else:
                 updated_notes += 1
                 click.echo(f"Updating existing file for note {note.id}")
 
-        images, downloaded = download_media(keep, note, mediapath, skip_existing_media)
+        images, downloaded, failed = download_media(
+            keep, note, mediapath, skip_existing_media
+        )
         markdown = build_markdown(note, images)
 
         downloaded_media += downloaded
+        failed_media += failed
 
         write_note(target_path, header, note, markdown, iso8601)
 
@@ -315,7 +330,12 @@ def main(
     click.echo(
         f"Notes: {skipped_notes} unchanged, {updated_notes} updated, {new_notes} new, {deleted_notes} deleted"
     )
-    click.echo(f"Media: {downloaded_media} downloaded, {deleted_media} deleted")
+    click.echo(
+        f"Media: {downloaded_media} downloaded, {deleted_media} deleted, {failed_media} failed"
+    )
+    if failed_media:
+        click.echo("The next export retries the media that is still missing.", err=True)
+        ctx.exit(1)
 
 
 @main.command()
