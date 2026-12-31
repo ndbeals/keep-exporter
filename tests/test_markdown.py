@@ -1,3 +1,4 @@
+import pathlib
 import unittest
 
 from gkeepapi.node import List, Note
@@ -28,6 +29,11 @@ class MarkdownTest(unittest.TestCase):
         note = Note()
         note.load(raw)
         self.assertIn(f"({url})", build_markdown(note, []))
+
+    def test_media_links_are_relative_to_the_note(self):
+        path = pathlib.Path("/export/media/note-1/1a.2b.png")
+        markdown = build_markdown(Note(id_="note-1"), [path])
+        self.assertIn("![](media/note-1/1a.2b.png)", markdown)
 
 
 if __name__ == "__main__":
