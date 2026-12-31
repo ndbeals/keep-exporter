@@ -12,6 +12,7 @@ import click
 # import click_config_file
 import frontmatter
 import gkeepapi
+import yaml
 from gkeepapi.node import NodeAudio, NodeDrawing, NodeImage
 from mdutils.mdutils import MdUtils
 from pathvalidate import sanitize_filename
@@ -297,21 +298,29 @@ def index_existing_files(directory: pathlib.Path) -> Dict[str, LocalNote]:
                         keep_notes += 1
                         index.setdefault(google_keep_id, LocalNote(google_keep_id))
 
-                        updated: datetime.datetime = parse_timestamp(
-                            note_frontmatter.metadata.get("timestamps", {}).get(
-                                "updated"
+                        # without a readable timestamp the note counts as changed
+                        updated: Optional[datetime.datetime] = None
+                        try:
+                            updated = parse_timestamp(
+                                note_frontmatter["timestamps"]["updated"]
                             )
-                        )
+                        except (KeyError, TypeError, ValueError, OverflowError):
+                            click.echo(
+                                f"No valid updated timestamp in {file}. Exporting the note again.",
+                                err=True,
+                            )
 
                         index[google_keep_id].timestamp_updated = updated
                         index[google_keep_id].path = file
                     else:
                         unknown_notes += 1
 
-            except (IOError, UnicodeDecodeError) as ex:
-                errors = 0
+            # besides invalid YAML, dates that don't exist raise a ValueError and keys that
+            # aren't text a TypeError
+            except (IOError, ValueError, TypeError, yaml.YAMLError) as ex:
+                errors += 1
                 click.echo(
-                    f"Unable to open Markdown file {file}. Skipping: {str(ex)}",
+                    f"Unable to read Markdown file {file}. Skipping: {str(ex)}",
                     err=True,
                 )
 

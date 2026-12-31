@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import pathlib
 import subprocess
@@ -45,6 +47,26 @@ class ReexportTest(unittest.TestCase):
             index["note-1"].timestamp_updated,
             naive_utc(self.note.timestamps.updated),
         )
+
+    def test_index_skips_files_with_unreadable_frontmatter(self):
+        headers = ("{{title}}: [", "date: 2021-13-45", "2021: a number as key")
+        for number, header in enumerate(headers):
+            path = self.directory / f"other-{number}.md"
+            path.write_text(f"---\n{header}\n---\ntext")
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            index = index_existing_files(self.directory)
+        self.assertEqual(list(index), ["note-1"])
+        self.assertIn("3 errors", log.getvalue())
+
+    def test_note_without_valid_timestamp_counts_as_changed(self):
+        for timestamps in ("", "timestamps:", "timestamps: {updated: 2021-09-27}"):
+            with self.subTest(timestamps=timestamps):
+                (self.directory / "note.md").write_text(
+                    f"---\ngoogle_keep_id: note-1\n{timestamps}\n---\ntext"
+                )
+                note = index_existing_files(self.directory)["note-1"]
+                self.assertEqual(note.path, self.directory / "note.md")
+                self.assertIsNone(note.timestamp_updated)
 
 
 if __name__ == "__main__":
