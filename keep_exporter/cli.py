@@ -309,6 +309,12 @@ def main(
 
         downloaded_media += downloaded
 
+        # without a header the index can't find the note, only its content can
+        if not header and not local_path:
+            target_path = build_note_unique_path(
+                notepath, note, date_format, local_index, markdown
+            )
+
         write_note(target_path, header, note, markdown, iso8601)
 
     click.echo("Finished syncing.")

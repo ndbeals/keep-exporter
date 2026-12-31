@@ -354,20 +354,32 @@ def try_rename_note(note: LocalNote, target_file: pathlib.Path) -> pathlib.Path:
         return note.path
 
 
+def note_filename(name: str, suffix: str) -> str:
+    """Cuts the name so that it fits in the 255 bytes file systems allow, together with the suffix"""
+    name = sanitize_filename(name, max_len=135).encode("utf-8")
+    name = name[: 255 - len(suffix)].decode("utf-8", errors="ignore")
+    return name.rstrip(" .") + suffix
+
+
 def build_note_unique_path(
     notepath: pathlib.Path,
     note: gkeepapi._node.Note,
     date_format: str,
     local_index: Dict[str, LocalNote],
+    markdown: Optional[str] = None,
 ) -> pathlib.Path:
+    """
+    Returns the path to write a note to, never one that holds something else.
+    Pass the `markdown` of a note without header to get the file that already holds it.
+    """
 
     title = note.title.strip()
     if len(title) < 1:
         title = "untitled"
 
     date_str = naive_utc(note.timestamps.created).strftime(date_format)
-    filename = f'{sanitize_filename(f"{date_str} - " + title,max_len=135)}.md'
-    target_path = notepath / filename
+    name = f"{date_str} - {title}"
+    target_path = notepath / note_filename(name, ".md")
 
     local_note = local_index.get(note.id)
     local_path = local_note.path if local_note else None
@@ -390,8 +402,13 @@ def build_note_unique_path(
     # put the unique note ID and an incrementing index at the end of the filename
     dedupe_index = 1
     while target_path.exists():
-        filename = f'{sanitize_filename(f"{date_str} - " + title,max_len=135)}.{note.id}.{dedupe_index}.md'
-        target_path = notepath / filename
+        if (
+            markdown is not None
+            and target_path.is_file()
+            and target_path.read_bytes() == markdown.encode("utf-8")
+        ):
+            return target_path
+        target_path = notepath / note_filename(name, f".{note.id}.{dedupe_index}.md")
         dedupe_index += 1
 
     return target_path
