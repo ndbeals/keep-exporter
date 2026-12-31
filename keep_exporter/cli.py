@@ -336,6 +336,11 @@ def savetoken(ctx):
     if config_file:
         config_obj = ConfigObj(config_file, unrepr=True)
 
+        # the token gives full access to the account, so only the user may read the file
+        config_path = pathlib.Path(config_file)
+        config_path.touch(mode=0o600)
+        config_path.chmod(0o600)
+
         if keep.getMasterToken() != config_obj.get("token", ""):
             config_obj["token"] = keep.getMasterToken()
             config_obj.write()
