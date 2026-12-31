@@ -32,12 +32,40 @@ def all_note_media(
     return note.images + note.drawings + note.audio
 
 
+def media_file_path(
+    mediapath: pathlib.Path,
+    note: gkeepapi._node.Note,
+    media: gkeepapi._node.Blob,
+) -> pathlib.Path:
+    """Where a media file of a note is saved"""
+    meta = media.blob.save()
+    # ocr = meta["extracted_text"]  # TODO save ocr as metadata? in markdown or image?
+
+    if meta.get("type", "") == "DRAWING":
+        extension = mimetypes.guess_extension(
+            meta.get("drawingInfo", {})
+            .get("snapshotData", {})
+            .get("mimetype", "image/png")
+        )  # All drawings seem to be pngs
+    elif meta.get("type") == "IMAGE":
+        extension = mimetypes.guess_extension(meta.get("mimetype", "image/jpeg"))
+        # .jpe just feels weird, but it's my default in testing
+        if extension == ".jpe":
+            extension = ".jpg"
+    else:  # 'AUDIO'
+        extension = mimetypes.guess_extension(meta.get("mimetype", "audio/3gpp"))
+
+    # nest media files under folders named by the note's ID
+    # this simplifies figuring out the note media files came from
+    return mediapath / note.id / f"{sanitize_filename(media.id,max_len=135)}{extension}"
+
+
 def download_media(
     keep: gkeepapi.Keep,
     note: gkeepapi._node.Note,
     mediapath: pathlib.Path,
     skip_existing: bool,
-) -> Tuple[List[pathlib.Path], int]:
+) -> Tuple[List[pathlib.Path], int, int]:
     """Downloads media files from keep
 
     Args:
@@ -47,42 +75,20 @@ def download_media(
         skip_existing (bool): skip existing media?
 
     Returns:
-        Tuple[List[pathlib.Path], int]: List of paths where media was put
+        Tuple[List[pathlib.Path], int, int]: List of paths where media was put, number of downloaded and of failed files
     """
 
     note_media = all_note_media(note)
     if not note_media:
-        return ([], 0)
+        return ([], 0, 0)
 
     ret = []
-    downloaded_media = 0
+    downloaded_media, failed_media = 0, 0
 
     for media in note_media:
-        meta = media.blob.save()
-        # ocr = meta["extracted_text"]  # TODO save ocr as metadata? in markdown or image?
-
-        if meta.get("type", "") == "DRAWING":
-            extension = mimetypes.guess_extension(
-                meta.get("drawingInfo", {})
-                .get("snapshotData", {})
-                .get("mimetype", "image/png")
-            )  # All drawings seem to be pngs
-        elif meta.get("type") == "IMAGE":
-            extension = mimetypes.guess_extension(meta.get("mimetype", "image/jpeg"))
-            # .jpe just feels weird, but it's my default in testing
-            if extension == ".jpe":
-                extension = ".jpg"
-        else:  # 'AUDIO'
-            extension = mimetypes.guess_extension(meta.get("mimetype", "audio/3gpp"))
-
-        # nest media files under folders named by the note's ID
-        # this simplifies figuring out the note media files came from
-        note_media_path = mediapath / note.id
-        note_media_path.mkdir(exist_ok=True)
-
-        media_file = (
-            note_media_path / f"{sanitize_filename(media.id,max_len=135)}{extension}"
-        )
+        media_file = media_file_path(mediapath, note, media)
+        media_file.parent.mkdir(exist_ok=True)
+        ret.append(media_file)
 
         # checking size isn't perfect, and drawings don't have a size,
         # but it doesn't seem right to always re-download images that likely
@@ -97,18 +103,33 @@ def download_media(
                 f"Media file f{media_file} exists and is same size as in Google Keep. Skipping."
             )
         else:
-            print(f"Downloading media {meta.get('type')} {media.id} for note {note.id}")
+            print(
+                f"Downloading media {media.blob.type.value} {media.id} for note {note.id}"
+            )
 
-            url = keep._media_api.get(media)
-            media_data = keep._media_api._session.get(url)
-            with media_file.open("wb") as file_handle:
-                file_handle.write(media_data.content)
+            try:
+                url = keep._media_api.get(media)
+                media_data = keep._media_api._session.get(url)
+                media_data.raise_for_status()
+            # requests' errors are OSErrors, KeyError is a reply without a link to the file
+            except (OSError, KeyError) as ex:
+                # shortcut: a changed drawing keeps its old copy until the note changes again,
+                # record failures on disk if that ever matters
+                failed_media += 1
+                click.echo(
+                    f"Unable to download media {media.id} for note {note.id}: {ex!r}",
+                    err=True,
+                )
+                continue
+
+            # an interrupted write must not leave a file that looks downloaded
+            partial_file = media_file.with_name(f"{media_file.name}.part")
+            partial_file.write_bytes(media_data.content)
+            partial_file.replace(media_file)
 
             downloaded_media += 1
 
-        ret.append(media_file)
-
-    return (ret, downloaded_media)
+    return (ret, downloaded_media, failed_media)
 
 
 def naive_utc(value: datetime.datetime) -> datetime.datetime:
