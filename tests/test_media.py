@@ -23,6 +23,7 @@ def response(status, content):
     ret = requests.Response()
     ret.status_code = status
     ret._content = content
+    ret.url = "https://example.com/private-link"
     return ret
 
 
@@ -48,13 +49,14 @@ class MediaTest(unittest.TestCase):
     def test_failed_download_is_reported_and_retried(self):
         for failure in (
             {"return_value": response(500, b"<html>")},
-            {"side_effect": requests.ConnectionError("offline")},
+            {"side_effect": requests.ConnectionError("private-link")},
         ):
             with self.subTest(failure=failure):
                 self.download.configure_mock(**failure)
                 result = self.export()
                 self.assertEqual(result.exit_code, 1)
                 self.assertIn("1 failed", result.output)
+                self.assertNotIn("private-link", result.output)
                 self.assertFalse(self.media_file.exists())
                 # the notes themselves are still exported
                 notes = list(self.directory.glob("*.md"))

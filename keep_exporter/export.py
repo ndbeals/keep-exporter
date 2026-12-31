@@ -116,8 +116,10 @@ def download_media(
                 # shortcut: a changed drawing keeps its old copy until the note changes again,
                 # record failures on disk if that ever matters
                 failed_media += 1
+                # the full message has the link in it, which works without a login
+                status = getattr(getattr(ex, "response", None), "status_code", "")
                 click.echo(
-                    f"Unable to download media {media.id} for note {note.id}: {ex!r}",
+                    f"Unable to download media {media.id} for note {note.id}: {type(ex).__name__} {status}",
                     err=True,
                 )
                 continue
