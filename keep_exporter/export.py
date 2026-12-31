@@ -213,7 +213,8 @@ def build_markdown(note: gkeepapi._node.Note, images: List[pathlib.Path]) -> str
         doc.new_header(2, "Attached Media")
 
         for image in images:
-            doc.new_line(doc.new_inline_image("", image.name))
+            # relative to the note: media/<note ID>/<file>
+            doc.new_line(doc.new_inline_image("", "/".join(image.parts[-3:])))
 
     return doc.file_data_text
 
