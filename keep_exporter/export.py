@@ -366,7 +366,12 @@ def build_note_unique_path(
     note: gkeepapi._node.Note,
     date_format: str,
     local_index: Dict[str, LocalNote],
+    markdown: Optional[str] = None,
 ) -> pathlib.Path:
+    """
+    Returns the path to write a note to, never one that holds something else.
+    Pass the `markdown` of a note without header to get the file that already holds it.
+    """
 
     title = note.title.strip()
     if len(title) < 1:
@@ -397,6 +402,12 @@ def build_note_unique_path(
     # put the unique note ID and an incrementing index at the end of the filename
     dedupe_index = 1
     while target_path.exists():
+        if (
+            markdown is not None
+            and target_path.is_file()
+            and target_path.read_bytes() == markdown.encode("utf-8")
+        ):
+            return target_path
         target_path = notepath / note_filename(name, f".{note.id}.{dedupe_index}.md")
         dedupe_index += 1
 
