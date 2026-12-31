@@ -5,7 +5,7 @@
 import datetime
 import mimetypes
 import pathlib
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple, Union, ValuesView
+from typing import Dict, List, NamedTuple, Optional, Tuple, Union
 
 import click
 
@@ -315,8 +315,8 @@ def index_existing_files(directory: pathlib.Path) -> Dict[str, LocalNote]:
                     err=True,
                 )
 
-        # media file
-        else:
+        # media file, saved by download_media as media/<note ID>/<file>
+        elif file.parent.parent == directory / "media":
             media += 1
 
             google_keep_id = file.parent.name
@@ -408,7 +408,11 @@ def delete_local_only_files(
     """
     deleted_notes, deleted_media = 0, 0
 
-    local_only_note_ids = set(local_index.keys()).difference(set(keep_notes.keys()))
+    local_only_note_ids = [
+        note_id
+        for note_id, local_note in local_index.items()
+        if local_note.path and note_id not in keep_notes
+    ]
 
     if local_only_note_ids:
         if not delete_local:
@@ -422,45 +426,38 @@ def delete_local_only_files(
             for note_id in local_only_note_ids:
                 note_path = local_index[note_id].path
                 deleted_notes += 1
-                if note_path:
-                    click.echo(
-                        f"    Deleting unknown local note [{note_id}] file [{local_index[note_id].path}]"
-                    )
-                    note_path.unlink()
+                click.echo(
+                    f"    Deleting unknown local note [{note_id}] file [{note_path}]"
+                )
+                note_path.unlink()
 
-    local_only_media: Set[Tuple[str, str]] = set(
-        [
-            (local_media.google_keep_note_id, local_media.google_keep_media_id)
-            for local_note in local_index.values()
-            for local_media in local_note.local_media.values()
-            if local_media.google_keep_note_id and local_media.google_keep_media_id
-        ]
-    )
-
-    notes: ValuesView[gkeepapi._node.Note] = keep_notes.values()
-    keep_media: Set[Tuple[str, str]] = set(
-        [
-            (keep_note.id, keep_media.id)
-            for keep_note in notes
-            for keep_media in all_note_media(keep_note)
-        ]
-    )
-
-    local_only_media_ids = local_only_media.difference(keep_media)
-    if not local_only_media_ids:
+    # match on the start of the name, the media ID can't be read back from every filename
+    keep_media: Dict[str, Tuple[str, ...]] = {
+        note_id: tuple(
+            sanitize_filename(media.id, max_len=135) for media in all_note_media(note)
+        )
+        for note_id, note in keep_notes.items()
+    }
+    local_only_media = [
+        media
+        for note_id, local_note in local_index.items()
+        # a folder in media/ that isn't named after a known note isn't ours to delete
+        if local_note.path or note_id in keep_notes
+        for media in local_note.local_media.values()
+        if not media.path.name.startswith(keep_media.get(note_id, ()))
+    ]
+    if not local_only_media:
         return (deleted_notes, 0)
 
     if not delete_local:
         click.echo(
-            f"{len(local_only_note_ids)} media files exist locally, but not in Google Keep. Add argument [--delete-local] to delete."
+            f"{len(local_only_media)} media files exist locally, but not in Google Keep. Add argument [--delete-local] to delete."
         )
         return (deleted_notes, 0)
 
-    for note_id, media_id in local_only_media_ids:
-        media = local_index[note_id].local_media[media_id]
-
+    for media in local_only_media:
         click.echo(
-            f"    Deleting media [{media_id}] for note [{note_id}] file [{media.path}]"
+            f"    Deleting media [{media.google_keep_media_id}] for note [{media.google_keep_note_id}] file [{media.path}]"
         )
         media.path.unlink()
         deleted_media += 1
